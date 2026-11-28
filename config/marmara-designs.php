@@ -59,6 +59,10 @@ return [
     // Largest file the upload service accepts (MB).
     'upload_max_mb' => (int) env('MARMARA_DESIGNS_UPLOAD_MAX_MB', 100),
 
+    // Largest file the page sends straight from the browser to Drive (MB),
+    // through a resumable session TryPost opens; 0 turns direct uploads off.
+    'direct_upload_max_mb' => (int) env('MARMARA_DESIGNS_DIRECT_UPLOAD_MAX_MB', 5120),
+
     /*
      * A published post's images and videos that did not come from the
      * gallery are added to it (uploaded to Drive with the lead's token, so

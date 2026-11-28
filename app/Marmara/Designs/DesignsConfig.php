@@ -125,6 +125,30 @@ class DesignsConfig
     }
 
     /**
+     * Largest file the page uploads straight from the browser to Drive;
+     * 0 when direct uploads are off.
+     */
+    public function directUploadMaxBytes(): int
+    {
+        return max(0, (int) config('marmara-designs.direct_upload_max_mb', 5120)) * 1024 * 1024;
+    }
+
+    /**
+     * The app's origin (scheme, host, port of app.url), sent as `Origin` when
+     * a resumable session is opened so Google lets the browser PUT to it.
+     */
+    public function appOrigin(): ?string
+    {
+        $parts = parse_url((string) config('app.url'));
+
+        if (! is_array($parts) || ! isset($parts['scheme'], $parts['host'])) {
+            return null;
+        }
+
+        return strtolower($parts['scheme']).'://'.strtolower($parts['host']).(isset($parts['port']) ? ':'.$parts['port'] : '');
+    }
+
+    /**
      * Whether a published post's images and videos that are not in the
      * gallery yet are uploaded to Drive (AddPublishedMediaToDesigns).
      */

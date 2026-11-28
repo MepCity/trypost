@@ -27,6 +27,8 @@ Route::middleware(['web', 'auth', EnsureAccountReady::class, EnsureHasWorkspace:
     ->group(function (): void {
         Route::get('/', [DesignsPageController::class, 'index'])->name('index');
         Route::post('upload', [DesignUploadController::class, 'store'])->middleware('throttle:20,1')->name('upload');
+        Route::post('upload/session', [DesignUploadController::class, 'session'])->middleware('throttle:20,1')->name('upload.session');
+        Route::post('upload/complete', [DesignUploadController::class, 'complete'])->middleware('throttle:20,1')->name('upload.complete');
         Route::post('posts', [DesignPostController::class, 'storeMany'])->middleware('throttle:10,1')->name('posts.many');
 
         Route::get('drive/connect', [DriveConnectController::class, 'connect'])->name('drive.connect');

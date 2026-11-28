@@ -213,6 +213,7 @@ class DesignsPageController extends Controller
             'email' => $state !== 'off' && $manager ? $connection?->google_email : null,
             'picker_configured' => $config->picker()['api_key'] !== null,
             'max_mb' => intdiv($config->uploadMaxBytes(), 1048576),
+            'direct_max_mb' => intdiv($config->directUploadMaxBytes(), 1048576),
         ];
     }
 
@@ -240,6 +241,8 @@ class DesignsPageController extends Controller
         return [
             'index' => route('marmara.designs.index'),
             'upload' => route('marmara.designs.upload'),
+            'upload_session' => route('marmara.designs.upload.session'),
+            'upload_complete' => route('marmara.designs.upload.complete'),
             'status' => route('marmara.designs.status', ['design' => '__ID__']),
             'title' => route('marmara.designs.title', ['design' => '__ID__']),
             'tags' => route('marmara.designs.tags', ['design' => '__ID__']),

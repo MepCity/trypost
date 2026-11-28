@@ -10,7 +10,8 @@ use RuntimeException;
  * Uploading is not possible, with a Turkish (or the user's locale) message
  * that can be shown as is on the page, in the API answer or by Echo.
  * `reason`: not_connected, folder_not_granted, reconnect, unsupported,
- * too_large, quota, failed.
+ * too_large, quota, failed, not_verified (a direct upload's file failed
+ * completeDirectUpload()'s checks).
  */
 class DesignUploadUnavailable extends RuntimeException
 {

@@ -268,20 +268,7 @@ class DriveClient
      */
     public function upload(array $metadata, string $bytes, string $mimeType): array
     {
-        $start = $this->send('post', $this->config->uploadApi().'/files?'.http_build_query([
-            'uploadType' => 'resumable',
-            'supportsAllDrives' => 'true',
-            'fields' => self::FILE_FIELDS,
-        ]), [], $metadata, [], [
-            'X-Upload-Content-Type' => $mimeType,
-            'X-Upload-Content-Length' => (string) strlen($bytes),
-        ]);
-
-        $session = $start->header('Location');
-
-        if ($session === '' || ! str_starts_with($session, $this->config->uploadApi())) {
-            throw new DriveException('Drive gave no upload session.', 502);
-        }
+        $session = $this->startUpload($metadata, $mimeType, strlen($bytes));
 
         try {
             $response = $this->request()
@@ -298,6 +285,40 @@ class DriveClient
         }
 
         return (array) $response->json();
+    }
+
+    /**
+     * Opens a resumable upload session and answers its URI (Location). The
+     * bytes go to that URI without the token: by this server (upload()) or,
+     * with $origin, straight from the browser, since Google then answers the
+     * browser's CORS requests to the session for that origin.
+     *
+     * @param  array<string, mixed>  $metadata
+     */
+    public function startUpload(array $metadata, string $mimeType, int $size, ?string $origin = null): string
+    {
+        $headers = [
+            'X-Upload-Content-Type' => $mimeType,
+            'X-Upload-Content-Length' => (string) $size,
+        ];
+
+        if ($origin !== null) {
+            $headers['Origin'] = $origin;
+        }
+
+        $start = $this->send('post', $this->config->uploadApi().'/files?'.http_build_query([
+            'uploadType' => 'resumable',
+            'supportsAllDrives' => 'true',
+            'fields' => self::FILE_FIELDS,
+        ]), [], $metadata, [], $headers);
+
+        $session = $start->header('Location');
+
+        if ($session === '' || ! str_starts_with($session, $this->config->uploadApi())) {
+            throw new DriveException('Drive gave no upload session.', 502);
+        }
+
+        return $session;
     }
 
     /**

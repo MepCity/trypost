@@ -714,6 +714,8 @@ const syncNotice = computed((): string | null => {
             :drive="driveUpload"
             :folders="filterOptions.folders"
             :url="urls.upload"
+            :session-url="urls.upload_session"
+            :complete-url="urls.upload_complete"
             :default-folder="filters.folder && filters.folder !== '/' ? filters.folder : null"
         />
     </AppLayout>

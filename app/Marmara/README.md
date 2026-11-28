@@ -1506,6 +1506,39 @@ setting or env var name is ever shown in the UI.
    Drive, uploads into the shared folder and lets the service account move it
    there (the lead stays the owner). Not connected / no folder permission /
    reconnect / quota full answer a Turkish message (`DesignUploadUnavailable`).
+4. The page's "Yükle" sends the bytes straight from the browser to Drive
+   (files up to `MARMARA_DESIGNS_DIRECT_UPLOAD_MAX_MB`, 5120; 0 turns it off
+   and the page posts the file to `designs/upload` as in 3, up to
+   `MARMARA_DESIGNS_UPLOAD_MAX_MB`):
+   - `POST designs/upload/session` `{name, size, mime, title?, folder?}`
+     (`createPost`, uploads set up, supported type, size within the limit):
+     `DesignUploader::startDirectUpload()` resolves / creates the collection
+     folder like 3 and opens a resumable session with the lead's token and
+     the same metadata (name, parents, mimeType, appProperties
+     `trypost_uploader`, `trypost_uploader_id`, `trypost_source=site`),
+     with `X-Upload-Content-Type`, `X-Upload-Content-Length` and
+     `Origin` = the origin of `APP_URL`: Google then answers the browser's
+     CORS requests to that session. Answers `{session_uri}` only, never a
+     token.
+   - The browser (`resources/js/marmara/designs/driveDirectUpload.ts`) PUTs
+     8 MiB chunks with `Content-Range`, shows the progress, can cancel
+     (DELETE on the session), and after a network error or a 5xx asks
+     `Content-Range: bytes */size` and continues from the 308's `Range`.
+     Drive's last answer (200/201) is the file resource.
+   - `POST designs/upload/complete` `{file_id, title?, folder?}`:
+     `completeDirectUpload()` reads the file with the lead's token and
+     registers it only when it is not trashed, is a supported type, is below
+     the shared folder (walked up with the service account) and its
+     appProperties say this member uploaded it from the site. A file left in
+     the shared folder because the collection is member-made is moved there
+     like in 3. Then the same `register()` as 3 (design, "uploaded" line,
+     `design.added`, revision sync); a second call, or one after the sync
+     found the file, changes nothing but the uploader and source.
+   - If nothing reached Drive (the browser could not talk to Google) a file
+     within `UPLOAD_MAX_MB` goes through `designs/upload` instead. Bigger
+     files than the limit are refused in the dialog before anything is sent.
+   WhatsApp's Cloud API never delivers files over 100 MB to Echo, so Hermes
+   sends people with big videos here (deploy/oracle/hermes/SOUL.md in Echo).
 
 ### Contract for Echo / Hermes
 

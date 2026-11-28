@@ -148,7 +148,10 @@ export interface DriveUpload {
     can_manage: boolean;
     email: string | null;
     picker_configured: boolean;
+    /** Largest file the server path takes (upload_max_mb). */
     max_mb: number;
+    /** Largest file sent straight from the browser to Drive; 0 when direct uploads are off. */
+    direct_max_mb: number;
 }
 
 export interface FilterOption {

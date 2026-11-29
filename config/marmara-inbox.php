@@ -91,4 +91,20 @@ return [
         'interval_minutes' => (int) env('MARMARA_INBOX_X_INTERVAL_MINUTES', 30),
     ],
 
+    /*
+     * Photos people send in DMs: the network's CDN links expire, so each
+     * image is downloaded once into TryPost (a private disk) and served by a
+     * temporary signed route (/inbox-media/{item}/{n}), never under /storage.
+     */
+    'media' => [
+        'enabled' => (bool) env('MARMARA_INBOX_MEDIA', true),
+        'disk' => (string) env('MARMARA_INBOX_MEDIA_DISK', 'local'),
+        'max_mb' => (int) env('MARMARA_INBOX_MEDIA_MAX_MB', 8),
+        'max_per_item' => (int) env('MARMARA_INBOX_MEDIA_MAX_PER_ITEM', 4),
+        // Waited for before inbox.item_received (in all, per item); 0 = always in the background.
+        'sync_seconds' => (int) env('MARMARA_INBOX_MEDIA_SYNC_SECONDS', 10),
+        // How long a signed image URL in a payload works (rounded up to the next midnight).
+        'url_days' => (int) env('MARMARA_INBOX_MEDIA_URL_DAYS', 7),
+    ],
+
 ];

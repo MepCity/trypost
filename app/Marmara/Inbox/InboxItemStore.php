@@ -5,12 +5,14 @@ declare(strict_types=1);
 namespace App\Marmara\Inbox;
 
 use App\Enums\Webhook\EventType;
+use App\Marmara\Inbox\Media\InboxMediaFetcher;
 use App\Marmara\Inbox\Models\InboxItem;
 use App\Marmara\Inbox\Models\InboxReply;
 use App\Marmara\Inbox\Providers\InboxItemData;
 use App\Marmara\Inbox\Providers\InboxProvider;
 use App\Models\Post;
 use App\Models\SocialAccount;
+use App\Models\Webhook;
 use App\Services\WebhookService;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -19,7 +21,8 @@ use Illuminate\Support\Facades\DB;
 /**
  * Stores what a provider read: one row per (channel, external id), whichever
  * provider read it, so a comment read twice is stored once and
- * `inbox.item_received` fires once, after the row commits. The channel's own comments and messages
+ * `inbox.item_received` fires once, after the row commits (and after its
+ * images were downloaded, up to MARMARA_INBOX_MEDIA_SYNC_SECONDS). The channel's own comments and messages
  * (our replies, read back from the network) are never stored.
  */
 class InboxItemStore
@@ -27,6 +30,7 @@ class InboxItemStore
     public function __construct(
         private readonly InboxConfig $config,
         private readonly WebhookService $webhooks,
+        private readonly InboxMediaFetcher $media,
     ) {}
 
     /**
@@ -95,7 +99,9 @@ class InboxItemStore
                 $this->extendThreadWindow($item);
 
                 if ($this->notifies($item)) {
-                    DB::afterCommit(fn () => $this->notify($item));
+                    DB::afterCommit(fn () => $this->announce($item));
+                } elseif ($this->media->needsFetch($item)) {
+                    DB::afterCommit(fn () => $this->media->queue($item));
                 }
 
                 return $item;
@@ -106,6 +112,35 @@ class InboxItemStore
         }
 
         return $item;
+    }
+
+    /**
+     * A new item's webhook: its images first (a short wait, see
+     * InboxMediaFetcher::prepareForWebhook), so Echo can show them; an
+     * item without images is announced at once.
+     */
+    private function announce(InboxItem $item): void
+    {
+        if ($this->subscribed($item)) {
+            $this->media->prepareForWebhook($item);
+        } elseif ($this->media->needsFetch($item)) {
+            // Nobody waits for the webhook: no reason to hold the sync up.
+            $this->media->queue($item);
+        }
+
+        $this->notify($item);
+    }
+
+    /**
+     * Whether an enabled endpoint of the workspace takes `inbox.item_received`.
+     */
+    private function subscribed(InboxItem $item): bool
+    {
+        return Webhook::query()
+            ->where('workspace_id', $item->workspace_id)
+            ->enabled()
+            ->get()
+            ->contains(fn (Webhook $webhook): bool => in_array(EventType::InboxItemReceived->value, $webhook->events ?? [], true));
     }
 
     /**
@@ -182,6 +217,12 @@ class InboxItemStore
 
         if ($item->isDirty()) {
             $item->save();
+        }
+
+        // Stored before its images could be read (no attachments yet, or
+        // before images were kept): fetched once, in the background.
+        if ($this->media->needsFetch($item)) {
+            $this->media->queue($item);
         }
     }
 

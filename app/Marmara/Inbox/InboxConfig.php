@@ -101,6 +101,38 @@ class InboxConfig
         return array_filter((array) config('marmara-inbox.zernio.accounts', []), 'is_array');
     }
 
+    public function mediaEnabled(): bool
+    {
+        return $this->enabled() && (bool) config('marmara-inbox.media.enabled', true);
+    }
+
+    public function mediaDisk(): string
+    {
+        $disk = config('marmara-inbox.media.disk');
+
+        return is_string($disk) && trim($disk) !== '' ? trim($disk) : 'local';
+    }
+
+    public function mediaMaxBytes(): int
+    {
+        return min(25, max(1, (int) config('marmara-inbox.media.max_mb', 8))) * 1024 * 1024;
+    }
+
+    public function mediaMaxPerItem(): int
+    {
+        return min(10, max(1, (int) config('marmara-inbox.media.max_per_item', 4)));
+    }
+
+    public function mediaSyncSeconds(): int
+    {
+        return min(30, max(0, (int) config('marmara-inbox.media.sync_seconds', 10)));
+    }
+
+    public function mediaUrlDays(): int
+    {
+        return min(30, max(1, (int) config('marmara-inbox.media.url_days', 7)));
+    }
+
     public function zernioWebhookSecret(): ?string
     {
         $secret = config('marmara-inbox.zernio.webhook_secret');

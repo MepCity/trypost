@@ -16,6 +16,7 @@ use App\Marmara\Inbox\Console\InboxRaw;
 use App\Marmara\Inbox\Console\InboxStatus;
 use App\Marmara\Inbox\Console\SyncInbox;
 use App\Marmara\Inbox\Mcp\InboxTryPostServer;
+use App\Marmara\Inbox\Media\InboxMediaFetcher;
 use App\Marmara\Inbox\Models\InboxItem;
 use App\Mcp\Servers\TryPostServer;
 use App\Models\User;
@@ -43,6 +44,8 @@ class InboxServiceProvider extends ServiceProvider
     {
         $this->app->singleton(InboxConfig::class);
         $this->app->singleton(InboxProviders::class);
+        // Per job and request: its sync budget for images starts again.
+        $this->app->scoped(InboxMediaFetcher::class);
 
         // TryPost resolves controllers and the MCP server through the
         // container, so subclasses replace them without editing upstream.

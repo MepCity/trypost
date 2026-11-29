@@ -104,6 +104,7 @@ test('a panel reply fires inbox.reply_sent once with the item, the reply, the pa
                 'received_at' => '2026-11-24T11:00:00+00:00',
                 'can_reply' => true,
                 'reply_window_ends_at' => null,
+                'media' => [],
             ],
             'reply' => [
                 'id' => $reply->id,

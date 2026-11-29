@@ -22,7 +22,7 @@ use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 #[IsReadOnly(true)]
 #[IsDestructive(false)]
 #[IsOpenWorld(false)]
-#[Description('Get one inbox item (comment or direct message) with its conversation (thread: the other items of the same comment thread or DM conversation), the replies already sent from TryPost (status sent, failed or sending) and whether it can still be answered (can_reply, reply_window_ends_at in UTC). Reading it does not mark it read.')]
+#[Description('Get one inbox item (comment or direct message) with its conversation (thread: the other items of the same comment thread or DM conversation), the replies already sent from TryPost (status sent, failed or sending) and whether it can still be answered (can_reply, reply_window_ends_at in UTC). media lists the images the person sent as temporary signed URLs (hosted: true, valid about 7 days; open one to see the image) and other attachments with the network\'s own URL (hosted: false, may expire). Reading it does not mark it read.')]
 class GetInboxItemTool extends Tool
 {
     use AuthorizesMcpTool;

@@ -92,6 +92,7 @@ test('the api lists unread items in the contract shape, newest first', function 
             'received_at' => '2026-11-17T11:00:00+00:00',
             'can_reply' => true,
             'reply_window_ends_at' => null,
+            'media' => [],
             'status' => 'unread',
         ]);
 

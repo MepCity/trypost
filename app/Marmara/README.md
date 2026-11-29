@@ -960,6 +960,9 @@ its own flag; a missing permission shows as "needs permission X" (page,
 | `app/Marmara/Inbox/lang/{en,tr}/inbox.php` | The page's copy (namespace `marmara-inbox`; other locales fall back to English) |
 | `app/Marmara/Inbox/Console/*` | `marmara:inbox:sync [--account=] [--now] [--force]`, `marmara:inbox:status [--account=]`, `marmara:inbox:raw {item} [--stored]` (read only: the stored text and meta, then the provider's raw JSON for that message, tokens redacted) |
 | `app/Marmara/Inbox/Support/InboxMessageText.php` | Turns DMs that are not (only) text into Turkish text: story mention (with the story link), story reply, reaction, media, shared post or reel, unsupported; the source fields go to the item's `meta` |
+| `app/Marmara/Inbox/Support/InboxMedia.php` | The attachments of an item (from `meta.source.attachments`, Zernio and Graph shapes), the contract's `media` and the signed image URLs |
+| `app/Marmara/Inbox/Media/InboxMediaFetcher.php`, `Jobs/FetchInboxItemMedia.php` | Downloads DM images into TryPost (before the webhook, or in the background with retries) |
+| `app/Marmara/Inbox/Http/InboxMediaController.php` | `GET /inbox-media/{item}/{n}`: a stored image, temporary signed URL only |
 | `resources/js/marmara/inbox/*`, `resources/js/pages/marmara/Inbox.vue` | The page (the file under `pages/` only forwards to it, since Inertia resolves pages there) and the sidebar entry |
 | `tests/Feature/Marmara/Inbox/*` | Pest tests |
 
@@ -1045,6 +1048,51 @@ links that expire: they stay in `meta.story_url`, a story reply never links
 one in the text, and a mention links it only when it is not a
 `lookaside.fbsbx.com` URL.
 
+### Photos in DMs
+
+A DM image (Graph `image_data`, including stickers Meta renders as an
+image; Zernio attachments of type `image`/`photo`/`sticker`) is downloaded
+into TryPost, since the networks' CDN links expire within hours:
+
+- Stored as `inbox-media/<uuid>.jpg` on `MARMARA_INBOX_MEDIA_DISK` (default
+  `local`, the private `storage/app/private`, in the persisted `storage`
+  volume) and recorded in `meta.media` (`[{type, path, disk, mime, bytes,
+  width, height, source}]`); images that can never be stored go to
+  `meta.media_skipped` with the reason (`http_404`, `too_large`,
+  `not_an_image`, `unreachable`). At most `MARMARA_INBOX_MEDIA_MAX_PER_ITEM`
+  (4) images per item, each at most `MARMARA_INBOX_MEDIA_MAX_MB` (8 MB).
+  Downloads go through `SafeHttpFetcher` (SSRF guard, byte cap). A JPEG of
+  at most 2560 px and 5 MB (WhatsApp's image limit) is kept byte for byte;
+  anything else (PNG, WebP, HEIC through `HeicConverter`, a larger JPEG) is
+  re-encoded as an upright JPEG of at most 2560 px.
+- Served only by the signed route `GET {APP_URL}/inbox-media/{item}/{n}`
+  (`marmara.inbox.media`, `URL::temporarySignedRoute`, like the Designs
+  thumbnails): valid `MARMARA_INBOX_MEDIA_URL_DAYS` (7) days, rounded up to
+  the next midnight UTC, so an image keeps one URL all day (Echo caches
+  uploaded media by URL). Unsigned, tampered or expired: 403. The file is
+  never under `/storage`, so **the production `/storage/` gate
+  (`/deploy/media.php`) needs no new pattern**, and a DM photo cannot be
+  reached by guessing a `/storage/inbox-media/...` path. (Do not move the
+  disk to `public`: then the gate would be the only thing keeping DM photos
+  private. Should it ever be needed, the gate line would be
+  `'#^inbox-media/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.jpg$#'`.)
+- Timing: `inbox.item_received` waits for the item's images up to
+  `MARMARA_INBOX_MEDIA_SYNC_SECONDS` (10 s per item, 30 s per sync job or
+  webhook request in all), so Echo gets them in the webhook. Whatever is not
+  done by then (a slow or failing CDN) is left to `FetchInboxItemMedia`
+  (retries after 1, 5, 15 and 60 minutes, then `unreachable`), and the
+  webhook goes out at once without those images; the API and MCP give them
+  once stored (Echo reads the item again on "Cevapla" and "tamamı"). An item
+  without images is announced exactly as before. A workspace with no
+  endpoint for `inbox.item_received`, and items stored without a webhook
+  (the first sync's backlog, rows stored before this feature), get their
+  images in the background only.
+- Videos, audio, files and GIFs are not downloaded: `media` passes their
+  network URL on with `hosted: false` (it may stop working); the text keeps
+  the label ("🎥 Video gönderdi").
+- Comments: no provider reads comment attachments yet, so only DMs have
+  `media`. Deleting an item (or its channel) does not delete its files.
+
 ### Endpoints and versions (verified November 2026)
 
 | Provider | Endpoint | Docs |
@@ -1086,14 +1134,18 @@ run, rotating; DMs from the conversations updated since the cursor.
 Item (`data.item` of the webhook, the API's items, the MCP tools):
 `{id, platform, kind: "comment"|"message", author: {name, handle}, text,
 permalink, post: {id, excerpt}|null, received_at, can_reply,
-reply_window_ends_at|null}`. `post` is null for a DM; `post.id` is the TryPost
+reply_window_ends_at|null, media: [{type, url, width, height, hosted}]}`.
+`media` is `[]` for an item without attachments; `hosted: true` entries are
+images TryPost holds (`type: "image"`, `url` a temporary signed URL, see
+[Photos in DMs](#photos-in-dms)), `hosted: false` ones another attachment
+with the network's own URL. `post` is null for a DM; `post.id` is the TryPost
 post id when TryPost published the post, else the network's post id.
 LinkedIn gives no commenter name (only the member URN): `author` is then
 null/null. `can_reply` is false once the DM window has closed.
 
 - Webhook `inbox.item_received`: TryPost's own webhooks (Settings > Webhooks,
   or the API / MCP webhook tools), signed with `X-Webhook-Signature` like the
-  `post.approval_*` events. Fired once per new item, after the row commits;
+  `post.approval_*` events. Fired once per new item, after the row commits (and its images, up to 10 s);
   never for our own replies; not for items older than
   `MARMARA_INBOX_NOTIFY_MAX_AGE_HOURS` (the first sync's backlog).
 - Webhook `inbox.reply_sent`: fired once per reply, when it moves from

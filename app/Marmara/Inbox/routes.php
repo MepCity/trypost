@@ -6,6 +6,7 @@ use App\Http\Middleware\App\EnsureAccountReady;
 use App\Http\Middleware\App\EnsureHasWorkspace;
 use App\Marmara\Inbox\Http\EnsureInboxEnabled;
 use App\Marmara\Inbox\Http\InboxApiController;
+use App\Marmara\Inbox\Http\InboxMediaController;
 use App\Marmara\Inbox\Http\InboxPageController;
 use App\Marmara\Inbox\Http\ZernioInboxWebhookController;
 use Illuminate\Support\Facades\Route;
@@ -43,3 +44,11 @@ Route::middleware(['api', 'auth:api', 'workspace.token', 'throttle:api', EnsureI
 Route::middleware(['api', 'throttle:120,1', EnsureInboxEnabled::class])
     ->post('api/marmara/zernio/inbox-webhook', ZernioInboxWebhookController::class)
     ->name('marmara.inbox.zernio-webhook');
+
+// Images of DMs for readers without a session (Meta fetching a WhatsApp image, Echo, Hermes):
+// temporary signed URLs only (InboxMedia::signedUrl), served from a private disk, not /storage.
+Route::middleware(['signed', 'throttle:300,1', EnsureInboxEnabled::class])
+    ->get('inbox-media/{item}/{n}', InboxMediaController::class)
+    ->whereUuid('item')
+    ->whereNumber('n')
+    ->name('marmara.inbox.media');

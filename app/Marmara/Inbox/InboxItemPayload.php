@@ -6,18 +6,21 @@ namespace App\Marmara\Inbox;
 
 use App\Marmara\Inbox\Models\InboxItem;
 use App\Marmara\Inbox\Models\InboxReply;
+use App\Marmara\Inbox\Support\InboxMedia;
 
 /**
  * The item shape of the Echo/Hermes contract: the `data.item` of the
  * `inbox.item_received` webhook and the items of the REST API and MCP tools.
  *
  * `post.id` is the TryPost post id when TryPost published the post, else
- * the network's own post id; `post` is null for a DM.
+ * the network's own post id; `post` is null for a DM. `media` lists the
+ * images TryPost holds as temporary signed URLs (`hosted: true`) and other
+ * attachments with the network's own, expiring URL (`hosted: false`).
  */
 class InboxItemPayload
 {
     /**
-     * @return array{id: string, platform: string, kind: string, author: array{name: string|null, handle: string|null}, text: string|null, permalink: string|null, post: array{id: string, excerpt: string|null}|null, received_at: string, can_reply: bool, reply_window_ends_at: string|null}
+     * @return array{id: string, platform: string, kind: string, author: array{name: string|null, handle: string|null}, text: string|null, permalink: string|null, post: array{id: string, excerpt: string|null}|null, received_at: string, can_reply: bool, reply_window_ends_at: string|null, media: list<array{type: string, url: string, width: int|null, height: int|null, hosted: bool}>}
      */
     public static function item(InboxItem $item): array
     {
@@ -39,6 +42,7 @@ class InboxItemPayload
             'received_at' => $item->received_at->toIso8601String(),
             'can_reply' => $item->can_reply && ! $item->replyWindowClosed(),
             'reply_window_ends_at' => $item->reply_window_ends_at?->toIso8601String(),
+            'media' => InboxMedia::payload($item),
         ];
     }
 

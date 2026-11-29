@@ -170,6 +170,7 @@ test('linkedin page comments are mapped, our own reply is skipped and the webhoo
             'received_at' => '2026-11-17T10:00:00+00:00',
             'can_reply' => true,
             'reply_window_ends_at' => null,
+            'media' => [],
         ]]);
     Http::assertSentCount(3);
 

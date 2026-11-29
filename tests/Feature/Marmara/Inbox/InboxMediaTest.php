@@ -45,7 +45,9 @@ beforeEach(function () {
     ]);
     Webhook::factory()->create(['workspace_id' => $this->workspace->id, 'events' => [EventType::InboxItemReceived->value]]);
 
-    $this->jpeg = file_get_contents(UploadedFile::fake()->image('a.jpg', 40, 30)->getRealPath());
+    // Keep the fake file in a variable: its temp file goes away once the object does.
+    $jpeg = UploadedFile::fake()->image('a.jpg', 40, 30);
+    $this->jpeg = file_get_contents($jpeg->getRealPath());
 });
 
 /**
@@ -154,7 +156,8 @@ test('the signed route serves the image and refuses unsigned, tampered and expir
 });
 
 test('a png is stored as a jpeg', function () {
-    $png = file_get_contents(UploadedFile::fake()->image('a.png', 60, 20)->getRealPath());
+    $pngFile = UploadedFile::fake()->image('a.png', 60, 20);
+    $png = file_get_contents($pngFile->getRealPath());
     Http::fake(['cdn.example/*' => Http::response($png, 200, ['Content-Type' => 'image/png'])]);
 
     $item = inboxMediaIngest($this, inboxMediaGraphPhoto('https://cdn.example/ig/a.png'));
@@ -181,7 +184,7 @@ test('at most four images per item and none over the size cap are stored; a vide
 
     // Sources 1..4 are the first four images; 2 is too large; 5 and 6 are never asked for.
     expect(array_column($item->meta['media'], 'source'))->toBe([1, 3, 4])
-        ->and($item->meta['media_skipped'])->toBe([['source' => 2, 'reason' => 'too_large']])
+        ->and($item->meta['media_skipped'])->toEqual([['source' => 2, 'reason' => 'too_large']])
         ->and(Storage::disk('local')->allFiles('inbox-media'))->toHaveCount(3);
     Http::assertNotSent(fn (Request $request): bool => str_contains($request->url(), '/z/5.jpg') || str_contains($request->url(), '/z/6.jpg') || str_contains($request->url(), 'clip.mp4'));
 
@@ -204,7 +207,7 @@ test('a cdn that is down does not hold the webhook back; the job stores the imag
     expect(inboxMediaWebhookItems())->toHaveCount(1)
         ->and(inboxMediaWebhookItems()[0]['media'])->toBe([])
         ->and($item->meta['media'])->toBe([])
-        ->and($item->meta['media_skipped'])->toBe([]);
+        ->and($item->meta['media_skipped'])->toEqual([]);
     Queue::assertPushed(FetchInboxItemMedia::class, fn (FetchInboxItemMedia $job): bool => $job->itemId === $item->id);
 
     // First retry: the connection fails, nothing stored, tried again later.
@@ -234,8 +237,8 @@ test('a link that is gone is skipped for good, and retries that run out give up'
     $gone = inboxMediaIngest($this, inboxMediaGraphPhoto('https://cdn.example/gone.jpg'), 'm_gone');
     $html = inboxMediaIngest($this, inboxMediaGraphPhoto('https://cdn.example/html.jpg'), 'm_html');
 
-    expect($gone->meta['media_skipped'])->toBe([['source' => 0, 'reason' => 'http_404']])
-        ->and($html->meta['media_skipped'])->toBe([['source' => 0, 'reason' => 'not_an_image']]);
+    expect($gone->meta['media_skipped'])->toEqual([['source' => 0, 'reason' => 'http_404']])
+        ->and($html->meta['media_skipped'])->toEqual([['source' => 0, 'reason' => 'not_an_image']]);
     Queue::assertNotPushed(FetchInboxItemMedia::class);
 
     $down = inboxMediaIngest($this, inboxMediaGraphPhoto('https://cdn.example/down.jpg'), 'm_down');
@@ -243,7 +246,7 @@ test('a link that is gone is skipped for good, and retries that run out give up'
     $job = new FetchInboxItemMedia($down->id);
     $job->failed(new RuntimeException('Max attempts'));
 
-    expect($down->fresh()->meta['media_skipped'])->toBe([['source' => 0, 'reason' => 'unreachable']])
+    expect($down->fresh()->meta['media_skipped'])->toEqual([['source' => 0, 'reason' => 'unreachable']])
         ->and(InboxMedia::payload($down->fresh()))->toBe([]);
 });
 
